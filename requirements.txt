@@ -1,0 +1,12 @@
+# BizLedger runtime requirements
+PySide6>=6.7,<6.10
+SQLAlchemy>=2.0,<2.1
+pydantic>=2.7,<3
+reportlab>=4.2,<5
+openpyxl>=3.1,<4
+pillow>=10.4,<13
+
+# Development / packaging / tests
+pytest>=8.3,<9
+pytest-qt>=4.4,<5
+pyinstaller>=6.11,<7

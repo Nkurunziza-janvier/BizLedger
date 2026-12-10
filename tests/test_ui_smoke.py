@@ -1,0 +1,126 @@
+"""Offscreen smoke tests for the Qt shell and every page."""
+
+from __future__ import annotations
+
+import os
+from decimal import Decimal
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from app.ui.dialogs.expense_dialog import ExpenseDialog
+from app.ui.dialogs.payment_dialog import PaymentDialog
+from app.ui.dialogs.purchase_dialog import PurchaseDialog
+from app.ui.dialogs.sale_dialog import SaleDialog
+from app.ui.main_window import PAGE_CLASSES, MainWindow
+from app.ui.theme import ThemeManager
+
+
+@pytest.fixture()
+def window(context, qapp):
+    theme = ThemeManager(qapp, "light")
+    win = MainWindow(context, theme)
+    yield win
+    win.close()
+    win.deleteLater()
+    qapp.processEvents()
+
+
+def test_every_page_opens(window):
+    for key in PAGE_CLASSES:
+        window.navigate(key)
+        assert window._active_key == key
+        assert window.stack.currentWidget() is window.pages[key]
+
+
+def test_theme_switch_repaints_pages(window):
+    window.navigate("dashboard")
+
+    window.apply_theme("dark")
+    assert window.theme_manager.mode == "dark"
+
+    window.apply_theme("light")
+    assert window.theme_manager.mode == "light"
+
+
+def _add_first_result(dialog) -> None:
+    dialog.editor.refresh_search()
+    dialog.editor.results.setCurrentRow(0)
+    dialog.editor.add_selected()
+
+
+def test_sale_dialog_saves_and_reduces_stock(context, qapp, make_product):
+    product_id = make_product(quantity=10)
+    dialog = SaleDialog(context)
+    _add_first_result(dialog)
+    dialog._save()
+
+    assert dialog.created_sale is not None
+    assert dialog.created_sale.total == Decimal("2000")
+    assert context.products.get_product(product_id).quantity == 9
+    dialog.deleteLater()
+
+
+def test_purchase_dialog_saves_and_increases_stock(
+    context, qapp, make_product, make_supplier
+):
+    make_supplier()
+    product_id = make_product(quantity=2)
+    dialog = PurchaseDialog(context)
+    _add_first_result(dialog)
+    dialog._save()
+
+    assert dialog.created_purchase is not None
+    assert context.products.get_product(product_id).quantity == 3
+    dialog.deleteLater()
+
+
+def test_expense_dialog_saves(context, qapp):
+    dialog = ExpenseDialog(context)
+    dialog.title_input.setText("Cleaning supplies")
+    dialog.amount_input.setText("4500")
+    dialog._save()
+
+    assert dialog.expense_id is not None
+    assert context.expenses.stats().today == Decimal("4500")
+    dialog.deleteLater()
+
+
+def test_payment_dialog_clears_customer_debt(context, qapp, make_product, make_customer):
+    customer_id = make_customer()
+    product_id = make_product()
+    context.sales.create_sale(
+        {
+            "customer_id": customer_id,
+            "items": [{"product_id": product_id, "quantity": 2}],
+            "payment_method": "Cash",
+            "amount_paid": Decimal("1000"),
+        }
+    )
+    customer = context.customers.get_customer(customer_id)
+    dialog = PaymentDialog(context, customer=customer)
+    dialog._save()
+
+    assert context.customers.total_outstanding() == Decimal("0")
+    assert context.customers.get_customer(customer_id).total_paid == Decimal("4000")
+    dialog.deleteLater()
+
+
+def test_currency_change_propagates_to_open_pages(window):
+    window.navigate("dashboard")
+    dashboard = window.pages["dashboard"]
+
+    window.context.business.update_business(
+        {
+            "name": "Test Shop",
+            "business_type": "Retail shop",
+            "currency": "USD",
+        }
+    )
+    window.refresh_chrome()
+
+    assert window.currency == "USD"
+    assert dashboard.currency == "USD"

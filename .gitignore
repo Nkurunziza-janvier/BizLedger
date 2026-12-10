@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
+*.spec.bak
+
+# Runtime data (never commit a real business database)
+bizledger.db
+bizledger.db-wal
+bizledger.db-shm
+backups/
+exports/
+attachments/
+logs/
+demo-data/
+pip-*/
+bizledger-paint-*/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
