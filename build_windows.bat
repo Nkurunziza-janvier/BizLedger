@@ -34,7 +34,10 @@ echo [3/5] Installing dependencies...
 "%PYTHON%" -m pip install -r requirements.txt
 if errorlevel 1 goto :error
 
-echo [4/5] Running tests...
+echo [4/6] Generating icons and running tests...
+set "QT_QPA_PLATFORM=offscreen"
+"%PYTHON%" scripts\generate_assets.py
+if errorlevel 1 goto :error
 "%PYTHON%" -m pytest -q
 if errorlevel 1 (
     echo.
@@ -42,9 +45,22 @@ if errorlevel 1 (
     goto :error
 )
 
-echo [5/5] Packaging with PyInstaller...
+echo [5/6] Packaging with PyInstaller...
 "%PYTHON%" -m PyInstaller --clean --noconfirm BizLedger.spec
 if errorlevel 1 goto :error
+
+echo [6/6] Building Windows installer (.exe) if Inno Setup 6 is installed...
+set "ISCC="
+for /f "delims=" %%I in ('where iscc 2^>nul') do set "ISCC=%%I"
+if not defined ISCC if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+if not defined ISCC if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+if defined ISCC (
+    "%PYTHON%" scripts\package_release.py windows v1.1.0
+    if errorlevel 1 goto :error
+    echo   Installer: release\BizLedger-Setup-v1.1.0.exe
+) else (
+    echo   Inno Setup 6 not found locally; skipped setup .exe (PyInstaller bundle ready).
+)
 
 echo.
 echo ============================================================

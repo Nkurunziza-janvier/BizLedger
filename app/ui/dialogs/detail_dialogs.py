@@ -92,6 +92,9 @@ class SaleDetailDialog(BaseDialog):
             f"Sale {sale.receipt_number}",
             f"{format_datetime(sale.sale_date)}  ·  {sale.customer_name}",
             width=720,
+            height=560,
+            min_width=560,
+            scrollable=True,
             parent=parent,
         )
         self.context = context
@@ -99,42 +102,26 @@ class SaleDetailDialog(BaseDialog):
         self.changed = False
         self.currency = context.business.get_profile().currency  # type: ignore[union-attr]
 
-        stats = QHBoxLayout()
-        stats.setSpacing(10)
-        stats.addWidget(_Stat("Total", format_money(sale.total, self.currency)))
-        stats.addWidget(_Stat("Paid", format_money(sale.amount_paid, self.currency), tone="positive"))
-        stats.addWidget(
-            _Stat(
-                "Balance",
-                format_money(sale.balance, self.currency),
-                tone="danger" if sale.balance > 0 else "neutral",
-            )
-        )
-        self.body.addLayout(stats)
+        self.stats = QHBoxLayout()
+        self.stats.setSpacing(10)
+        self.body.addLayout(self.stats)
 
         status_row = QHBoxLayout()
-        badge = QLabel(sale.status.replace("_", " ").title())
-        badge.setProperty("tone", status_tone(sale.status))
-        status_row.addWidget(badge)
+        self.status_badge = QLabel("")
+        status_row.addWidget(self.status_badge)
         status_row.addWidget(QLabel(f"Payment: {sale.payment_method}"))
         status_row.addStretch(1)
         self.body.addLayout(status_row)
 
-        table = _table(["Product", "Qty", "Unit price", "Line total"], [None, 60, 120, 120])
-        _fill(
-            table,
-            [
-                [
-                    item.product_name,
-                    f"{item.quantity:,}",
-                    format_money(item.unit_price, self.currency),
-                    format_money(item.line_total, self.currency),
-                ]
-                for item in sale.items
-            ],
-        )
-        table.setMinimumHeight(210)
-        self.body.addWidget(table)
+        self.tabs = QTabWidget()
+        self.items_table = _table(["Product", "Qty", "Unit price", "Line total"], [None, 60, 120, 120])
+        self.items_table.setMinimumHeight(180)
+        self.payments_table = _table(["Date", "Amount", "Method", "Note"], [130, 120, 110, None])
+        self.payments_table.setMinimumHeight(180)
+        self.tabs.addTab(self.items_table, "Items")
+        self.tabs.addTab(self.payments_table, "Payments")
+        self.body.addWidget(self.tabs, 1)
+
         if sale.notes:
             notes = QLabel(f"Note: {sale.notes}")
             notes.setProperty("role", "muted")
@@ -147,13 +134,90 @@ class SaleDetailDialog(BaseDialog):
         self.pdf_button.clicked.connect(self._save_pdf)
         self.print_button = make_button("Print", icon_name="printer", role="soft")
         self.print_button.clicked.connect(self._print)
+        self.pay_button = make_button("Record payment", role="primary", icon_name="wallet")
+        self.pay_button.clicked.connect(self._record_payment)
+        self.void_button = make_button("Void sale", role="dangerSoft", icon_name="x")
+        self.void_button.clicked.connect(self._void)
+
         self.add_footer(self.print_button)
         self.add_footer(self.pdf_button)
-        if sale.status == "completed":
-            self.void_button = make_button("Void sale", role="dangerSoft", icon_name="x")
-            self.void_button.clicked.connect(self._void)
-            self.add_footer(self.void_button)
+        self.add_footer(self.void_button)
+        self.add_footer(self.pay_button)
         self.add_footer(close)
+        self._render()
+
+    def _render(self) -> None:
+        while self.stats.count():
+            item = self.stats.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+        sale = self.sale
+        self.stats.addWidget(_Stat("Total", format_money(sale.total, self.currency)))
+        self.stats.addWidget(_Stat("Paid", format_money(sale.amount_paid, self.currency), tone="positive"))
+        self.stats.addWidget(
+            _Stat(
+                "Balance",
+                format_money(sale.balance, self.currency),
+                tone="danger" if sale.balance > 0 else "neutral",
+            )
+        )
+        self.status_badge.setText(sale.status.replace("_", " ").title())
+        self.status_badge.setProperty("tone", status_tone(sale.status))
+        self.status_badge.style().unpolish(self.status_badge)
+        self.status_badge.style().polish(self.status_badge)
+
+        _fill(
+            self.items_table,
+            [
+                [
+                    item.product_name,
+                    f"{item.quantity:,}",
+                    format_money(item.unit_price, self.currency),
+                    format_money(item.line_total, self.currency),
+                ]
+                for item in sale.items
+            ],
+        )
+        _fill(
+            self.payments_table,
+            [
+                [
+                    format_datetime(payment.payment_date),
+                    format_money(payment.amount, self.currency),
+                    payment.payment_method,
+                    payment.notes or "—",
+                ]
+                for payment in sale.payments
+            ],
+        )
+        self.tabs.setTabText(0, f"Items ({len(sale.items)})")
+        self.tabs.setTabText(1, f"Payments ({len(sale.payments)})")
+
+        can_pay = (
+            sale.status == "completed"
+            and sale.balance > 0
+            and sale.customer_id is not None
+        )
+        self.pay_button.setVisible(can_pay)
+        self.void_button.setVisible(sale.status == "completed" and not sale.payments)
+
+    def _record_payment(self) -> None:
+        if self.sale.customer_id is None:
+            show_error(self, "This sale has no customer account attached.")
+            return
+        try:
+            customer = self.context.customers.get_customer(self.sale.customer_id)
+        except Exception as exc:  # noqa: BLE001
+            show_error(self, exc, title="Could not load customer")
+            return
+        dialog = PaymentDialog(
+            self.context, customer=customer, sale_id=self.sale.id, parent=self
+        )
+        if dialog.exec():
+            self.changed = True
+            self.sale = self.context.sales.get_sale_detail(self.sale.id)
+            self._render()
 
     def _business_and_sale(self):
         business = self.context.business.get_profile()
@@ -231,7 +295,10 @@ class CustomerDetailDialog(BaseDialog):
             customer.name,
             "  ·  ".join(part for part in (customer.phone, customer.email, customer.address) if part)
             or "Customer account",
-            width=820,
+            width=800,
+            height=560,
+            min_width=580,
+            scrollable=True,
             parent=parent,
         )
         self.context = context
@@ -246,6 +313,8 @@ class CustomerDetailDialog(BaseDialog):
 
         self.tabs = QTabWidget()
         self.sales_table = _table(["Date", "Receipt", "Total", "Paid", "Balance", "Status"], [110, 120, 110, 100, None, 90])
+        self.sales_table.setToolTip("Double-click an unpaid sale to record a payment for it")
+        self.sales_table.cellDoubleClicked.connect(self._sale_double_clicked)
         self.payments_table = _table(["Date", "Amount", "Method", "Against", "Note"], [130, 110, 110, 110, None])
         self.tabs.addTab(self.sales_table, "Purchases")
         self.tabs.addTab(self.payments_table, "Payments")
@@ -315,6 +384,19 @@ class CustomerDetailDialog(BaseDialog):
         self._detail = self.context.customers.get_detail(self.customer_id)
         self._render()
 
+    def _sale_double_clicked(self, row: int, _column: int) -> None:
+        if row < 0 or row >= len(self._detail.sales):
+            return
+        sale = self._detail.sales[row]
+        if sale.status != "completed" or sale.balance <= 0:
+            return
+        dialog = PaymentDialog(
+            self.context, customer=self._detail.customer, sale_id=sale.id, parent=self
+        )
+        if dialog.exec():
+            self.changed = True
+            self._reload()
+
     def _pay(self) -> None:
         dialog = PaymentDialog(self.context, customer=self._detail.customer, parent=self)
         if dialog.exec():
@@ -336,7 +418,10 @@ class SupplierDetailDialog(BaseDialog):
             supplier.name,
             "  ·  ".join(part for part in (supplier.phone, supplier.email, supplier.address) if part)
             or "Supplier account",
-            width=820,
+            width=800,
+            height=560,
+            min_width=580,
+            scrollable=True,
             parent=parent,
         )
         self.context = context
@@ -422,6 +507,19 @@ class SupplierDetailDialog(BaseDialog):
     def _reload(self) -> None:
         self._detail = self.context.suppliers.get_detail(self.supplier_id)
         self._render()
+
+    def _sale_double_clicked(self, row: int, _column: int) -> None:
+        if row < 0 or row >= len(self._detail.sales):
+            return
+        sale = self._detail.sales[row]
+        if sale.status != "completed" or sale.balance <= 0:
+            return
+        dialog = PaymentDialog(
+            self.context, customer=self._detail.customer, sale_id=sale.id, parent=self
+        )
+        if dialog.exec():
+            self.changed = True
+            self._reload()
 
     def _pay(self) -> None:
         dialog = PaymentDialog(self.context, supplier=self._detail.supplier, parent=self)

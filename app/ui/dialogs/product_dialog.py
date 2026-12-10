@@ -35,6 +35,8 @@ class ProductDialog(BaseDialog):
             "Edit product" if product else "Add product",
             "Keep product details and stock levels accurate.",
             width=640,
+            min_width=500,
+            scrollable=True,
             parent=parent,
         )
         self.context = context

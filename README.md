@@ -61,7 +61,7 @@ On first launch BizLedger asks for your business name, currency and owner name.
 You can also try the sample business:
 
 ```bat
-python main.py --demo --data-dir .\demo-data
+py main.py --demo --data-dir .\demo-data
 ```
 
 ### Command-line options
@@ -160,10 +160,12 @@ Python is not required on a computer that uses a packaged release.
 
 ### Windows
 
-Download `BizLedger-windows-<version>.zip`, extract it, and open
-`BizLedger\BizLedger.exe`. Windows may show a SmartScreen warning because the
-free release is not code-signed yet; choose **More info** → **Run anyway** only
-when the archive came from the official repository.
+Download `BizLedger-Setup-<version>.exe` directly from Releases and run it to
+install BizLedger with Start Menu and Desktop shortcuts. Windows may show a
+SmartScreen warning because the free release is not code-signed yet; choose
+**More info** → **Run anyway** only when the installer came from the official
+repository. Your business database stays in `%LOCALAPPDATA%\BizLedger`, safe
+across upgrades and uninstalls.
 
 ### macOS
 

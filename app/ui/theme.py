@@ -197,10 +197,25 @@ def build_stylesheet(p: Palette) -> str:
         border: 1px solid @border;
         border-radius: 14px;
     }
+    QFrame#Card[clickable="true"]:hover {
+        border: 1px solid @primary;
+        background: @surface_alt;
+    }
     QFrame#SoftCard {
         background: @surface_alt;
         border: 1px solid @border;
         border-radius: 12px;
+    }
+    QPushButton#ActivityRow {
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        padding: 4px 6px;
+        text-align: left;
+    }
+    QPushButton#ActivityRow:hover {
+        background: @hover;
+        border-color: @border;
     }
     QFrame#Divider {
         background: @border;

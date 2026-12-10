@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 
-from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import QGridLayout, QLabel, QLineEdit, QWidget
+from PySide6.QtCore import QDate
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QLineEdit, QWidget
 
 from app.core.constants import PAYMENT_METHODS
-from app.core.money import format_money, parse_money
+from app.core.money import ZERO, decimals_for, format_money, money, parse_money
 from app.services.context import AppContext
 from app.services.dto import CustomerRow, SupplierRow
-from app.ui.common import show_info
 from app.ui.components.buttons import make_button
 from app.ui.components.inputs import DateInput, FormField, InlineBanner, MoneyInput, SelectInput
 from app.ui.dialogs.base import BaseDialog
@@ -36,6 +36,18 @@ class PaymentDialog(BaseDialog):
         self.sale_id = sale_id
         self.purchase_id = purchase_id
         self.currency = context.business.get_profile().currency  # type: ignore[union-attr]
+        self._decimals = decimals_for(self.currency)
+
+        self._target_label = "Outstanding balance"
+        self._target_balance = money(record.outstanding)
+        if self.is_customer and sale_id is not None:
+            sale = context.sales.get_sale_detail(sale_id)
+            self._target_label = f"Balance on sale {sale.receipt_number}"
+            self._target_balance = money(sale.balance)
+        elif not self.is_customer and purchase_id is not None:
+            purchase = context.purchases.get_detail(purchase_id)
+            self._target_label = f"Balance on purchase {purchase.purchase_number}"
+            self._target_balance = money(purchase.balance)
 
         title = "Record customer payment" if self.is_customer else "Pay supplier"
         subtitle = (
@@ -43,30 +55,59 @@ class PaymentDialog(BaseDialog):
             if self.is_customer
             else f"Money paid to {record.name}."
         )
-        super().__init__(title, subtitle, width=480, parent=parent)
+        super().__init__(title, subtitle, width=500, scrollable=True, parent=parent)
 
         self.banner = InlineBanner()
         self.body.addWidget(self.banner)
 
         self.balance_label = QLabel(
-            f"Outstanding balance: {format_money(record.outstanding, self.currency)}"
+            f"{self._target_label}: {format_money(self._target_balance, self.currency)}"
         )
         self.balance_label.setProperty("role", "sectionTitle")
         self.body.addWidget(self.balance_label)
+
+        if (sale_id is not None or purchase_id is not None) and record.outstanding > self._target_balance:
+            total_note = QLabel(
+                f"Customer total across all unpaid sales: "
+                f"{format_money(record.outstanding, self.currency)}"
+                if self.is_customer
+                else f"Supplier total across all unpaid purchases: "
+                f"{format_money(record.outstanding, self.currency)}"
+            )
+            total_note.setProperty("role", "muted")
+            self.body.addWidget(total_note)
 
         form = QGridLayout()
         form.setHorizontalSpacing(14)
         form.setVerticalSpacing(12)
 
         self.amount_input = MoneyInput("0")
-        if record.outstanding > 0:
-            self.amount_input.setText(f"{record.outstanding:.0f}")
+        if self._target_balance > ZERO:
+            self.amount_input.setText(self._format_input(self._target_balance))
+
+        quick_row = QHBoxLayout()
+        quick_row.setContentsMargins(0, 0, 0, 0)
+        quick_row.setSpacing(6)
+        quick_row.addWidget(self.amount_input, 1)
+        half_btn = make_button("Half", role="soft")
+        half_btn.setToolTip("Fill half of the remaining balance")
+        half_btn.clicked.connect(self._fill_half)
+        full_btn = make_button("Full", role="soft")
+        full_btn.setToolTip("Fill the full remaining balance")
+        full_btn.clicked.connect(self._fill_full)
+        quick_row.addWidget(half_btn)
+        quick_row.addWidget(full_btn)
+        amount_wrap = QWidget()
+        amount_wrap.setLayout(quick_row)
+
         self.amount_field = FormField(
             "Amount",
-            self.amount_input,
+            amount_wrap,
             required=True,
-            hint="You can record a partial payment.",
+            hint="Enter the exact amount received (partial payments are supported).",
         )
+        # Ensure invalid border highlighting targets the line edit cleanly
+        self.amount_field.field = self.amount_input
 
         self.method_input = SelectInput()
         self.method_input.addItems(PAYMENT_METHODS)
@@ -75,9 +116,9 @@ class PaymentDialog(BaseDialog):
         self.date_input = DateInput(value=QDate.currentDate())
         self.date_field = FormField("Date", self.date_input)
 
-        form.addWidget(self.amount_field, 0, 0)
-        form.addWidget(self.method_field, 0, 1)
-        form.addWidget(self.date_field, 1, 0, 1, 2)
+        form.addWidget(self.amount_field, 0, 0, 1, 2)
+        form.addWidget(self.method_field, 1, 0)
+        form.addWidget(self.date_field, 1, 1)
         self.body.addLayout(form)
 
         self.note_input = QLineEdit()
@@ -103,22 +144,39 @@ class PaymentDialog(BaseDialog):
         self.amount_input.setFocus()
         self.amount_input.selectAll()
 
+    def _format_input(self, value: Decimal) -> str:
+        return f"{value:.{self._decimals}f}"
+
+    def _fill_full(self) -> None:
+        self.amount_input.setText(self._format_input(self._target_balance))
+        self.amount_input.setFocus()
+
+    def _fill_half(self) -> None:
+        half = money(self._target_balance / Decimal("2"))
+        if half <= ZERO:
+            half = self._target_balance
+        self.amount_input.setText(self._format_input(half))
+        self.amount_input.setFocus()
+
     def _update_preview(self) -> None:
         try:
             amount = parse_money(self.amount_input.text(), allow_blank=True)
         except ValueError:
             self.preview.setText("Enter a valid amount.")
             return
-        if amount <= 0:
+        if amount <= ZERO:
             self.preview.setText("")
             return
-        remaining = self.record.outstanding - amount
-        if remaining < 0:
-            self.preview.setText("This is more than the outstanding balance.")
+        remaining = self._target_balance - amount
+        if remaining < ZERO:
+            self.preview.setText("This is more than the remaining balance.")
             self.preview.setProperty("role", "error")
+        elif remaining == ZERO:
+            self.preview.setText("This clears the remaining balance in full.")
+            self.preview.setProperty("role", "successText")
         else:
             self.preview.setText(
-                f"New outstanding balance: {format_money(remaining, self.currency)}"
+                f"Remaining balance after payment: {format_money(remaining, self.currency)}"
             )
             self.preview.setProperty("role", "muted")
         self.preview.style().unpolish(self.preview)
@@ -131,9 +189,17 @@ class PaymentDialog(BaseDialog):
             amount = parse_money(self.amount_input.text())
         except ValueError as exc:
             self.amount_field.set_error(str(exc))
+            self.amount_input.setFocus()
             return
-        if amount <= 0:
+        if amount <= ZERO:
             self.amount_field.set_error("Enter an amount greater than zero.")
+            self.amount_input.setFocus()
+            return
+        if amount > self._target_balance:
+            self.amount_field.set_error(
+                f"Cannot exceed the remaining balance ({format_money(self._target_balance, self.currency)})."
+            )
+            self.amount_input.setFocus()
             return
         date_value = self.date_input.date().toPython()
         payload = {

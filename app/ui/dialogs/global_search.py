@@ -18,6 +18,8 @@ class GlobalSearchDialog(BaseDialog):
             "Search BizLedger",
             "Find products, customers, suppliers, sales and expenses.",
             width=620,
+            height=520,
+            min_width=480,
             parent=parent,
         )
         self.context = context

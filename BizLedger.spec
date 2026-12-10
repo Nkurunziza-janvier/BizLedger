@@ -6,9 +6,15 @@ stored next to the executable: ``app/config.py`` resolves the per-user data
 folder (``%LOCALAPPDATA%/BizLedger`` on Windows).
 """
 
+import sys
 from pathlib import Path
 
 project_root = Path(SPECPATH)
+resources_dir = project_root / "app" / "resources"
+ico_path = resources_dir / "bizledger.ico"
+png_path = resources_dir / "bizledger.png"
+app_icon = str(ico_path) if sys.platform == "win32" and ico_path.exists() else (str(png_path) if png_path.exists() else None)
+bundled_datas = [(str(resources_dir), "app/resources")] if resources_dir.exists() else []
 
 hidden_imports = [
     # SQLAlchemy loads the SQLite dialect dynamically.
@@ -33,7 +39,7 @@ a = Analysis(
     ["main.py"],
     pathex=[str(project_root)],
     binaries=[],
-    datas=[],
+    datas=bundled_datas,
     hiddenimports=hidden_imports,
     hookspath=[],
     hooksconfig={},
@@ -64,6 +70,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
+    icon=app_icon,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,

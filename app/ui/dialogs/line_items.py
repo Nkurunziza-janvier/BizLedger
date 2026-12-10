@@ -17,11 +17,12 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from app.core.money import ZERO, format_money, parse_money
+from app.core.money import ZERO, decimals_for, format_money, parse_money
 from app.services.context import AppContext
 from app.services.dto import ProductRow
 from app.ui.components.buttons import IconButton
@@ -82,9 +83,10 @@ class CartRow(QFrame):
         price_label.setProperty("role", "muted")
         middle.addWidget(price_label)
         self.price = MoneyInput("0")
-        self.price.setFixedWidth(110)
+        self.price.setFixedWidth(104)
         default_price = product.buying_price if mode == MODE_PURCHASE else product.selling_price
-        self.price.setText(f"{default_price:.0f}")
+        places = decimals_for(currency)
+        self.price.setText(f"{default_price:.{places}f}")
         middle.addWidget(self.price)
         middle.addStretch(1)
         unit_hint = QLabel(
@@ -151,13 +153,16 @@ class LineItemsEditor(QWidget):
             "Search products by name or SKU…", color="#68776F"
         )
         self.search.textChanged.connect(self._queue_search)
+        self.search.returnPressed.connect(self._add_first_or_selected)
         picker.addWidget(self.search)
         self.results = QListWidget()
-        self.results.setMinimumWidth(250)
+        self.results.setMinimumWidth(220)
+        self.results.setMinimumHeight(140)
         self.results.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.results.setToolTip("Double-click a product to add it")
         self.results.itemDoubleClicked.connect(lambda _: self.add_selected())
-        self.results.setStyleSheet("QListWidget::item { padding: 8px; }")
+        self.results.itemActivated.connect(lambda _: self.add_selected())
+        self.results.setStyleSheet("QListWidget::item { padding: 6px 8px; }")
         picker.addWidget(self.results, 1)
         add_button = self._small_button("Add to sale" if mode == MODE_SALE else "Add to purchase", "plus")
         add_button.clicked.connect(self.add_selected)
@@ -170,7 +175,7 @@ class LineItemsEditor(QWidget):
 
         # ------------------------------------------------------------- cart
         cart = QVBoxLayout()
-        cart.setSpacing(8)
+        cart.setSpacing(6)
         cart_header = QHBoxLayout()
         cart_title = QLabel("Items in this " + ("sale" if mode == MODE_SALE else "purchase"))
         cart_title.setProperty("role", "sectionTitle")
@@ -180,25 +185,29 @@ class LineItemsEditor(QWidget):
         cart_header.addWidget(self.count_label)
         cart.addLayout(cart_header)
 
+        self.cart_stack = QStackedWidget()
+        self.cart_stack.setMinimumHeight(145)
+
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll.setMinimumHeight(230)
         self.cart_host = QWidget()
         self.cart_layout = QVBoxLayout(self.cart_host)
         self.cart_layout.setContentsMargins(0, 0, 4, 0)
-        self.cart_layout.setSpacing(8)
+        self.cart_layout.setSpacing(6)
         self.cart_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.scroll.setWidget(self.cart_host)
-        cart.addWidget(self.scroll, 1)
 
         self.cart_empty = QLabel(
-            "No items yet.\nSearch for a product on the left and add it here."
+            "No items yet.\nSearch for a product on the left and double-click to add it."
         )
         self.cart_empty.setProperty("role", "muted")
         self.cart_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.cart_empty.setMinimumHeight(90)
-        cart.addWidget(self.cart_empty)
+        self.cart_empty.setWordWrap(True)
+
+        self.cart_stack.addWidget(self.cart_empty)
+        self.cart_stack.addWidget(self.scroll)
+        cart.addWidget(self.cart_stack, 1)
 
         self.subtotal_label = QLabel("Subtotal  0")
         self.subtotal_label.setProperty("role", "muted")
@@ -243,6 +252,11 @@ class LineItemsEditor(QWidget):
             self.results.addItem(item)
         self.empty_hint.setVisible(not products)
 
+    def _add_first_or_selected(self) -> None:
+        if self.results.currentItem() is None and self.results.count() > 0:
+            self.results.setCurrentRow(0)
+        self.add_selected()
+
     def add_selected(self) -> None:
         item = self.results.currentItem()
         if not item:
@@ -274,7 +288,7 @@ class LineItemsEditor(QWidget):
         return sum((row.line_total for row in self.rows), ZERO)
 
     def _recalculate(self) -> None:
-        self.cart_empty.setVisible(not self.rows)
+        self.cart_stack.setCurrentWidget(self.scroll if self.rows else self.cart_empty)
         unit_count = sum(row.quantity.value() for row in self.rows)
         self.count_label.setText(
             f"{len(self.rows)} product{'s' if len(self.rows) != 1 else ''}  ·  {unit_count} units"

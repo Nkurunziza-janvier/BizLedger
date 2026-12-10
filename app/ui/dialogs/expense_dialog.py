@@ -28,6 +28,8 @@ class ExpenseDialog(BaseDialog):
             "Edit expense" if expense else "Add expense",
             "Record money that left the business.",
             width=560,
+            min_width=460,
+            scrollable=True,
             parent=parent,
         )
         self.context = context

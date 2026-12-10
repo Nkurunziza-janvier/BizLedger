@@ -26,6 +26,8 @@ class _PartyDialog(BaseDialog):
             f"Edit {self.entity_label.lower()}" if record else f"Add {self.entity_label.lower()}",
             "Keep contact details ready so it is easy to follow up.",
             width=600,
+            min_width=460,
+            scrollable=True,
             parent=parent,
         )
         self.context = context

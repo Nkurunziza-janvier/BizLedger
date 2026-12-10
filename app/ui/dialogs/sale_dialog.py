@@ -6,8 +6,6 @@ from decimal import Decimal
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -18,12 +16,17 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.constants import PAYMENT_METHODS
-from app.core.money import ZERO, format_money, parse_money
+from app.core.money import ZERO, decimals_for, format_money, parse_money
 from app.services.context import AppContext
 from app.services.dto import SaleDetail
-from app.ui.common import show_error
 from app.ui.components.buttons import make_button
-from app.ui.components.inputs import FormField, InlineBanner, MoneyInput, SelectInput
+from app.ui.components.inputs import (
+    FormField,
+    InlineBanner,
+    MoneyInput,
+    SegmentedControl,
+    SelectInput,
+)
 from app.ui.dialogs.base import BaseDialog
 from app.ui.dialogs.line_items import MODE_SALE, LineItemsEditor
 from app.ui.dialogs.party_dialog import CustomerDialog
@@ -34,13 +37,16 @@ class SaleDialog(BaseDialog):
         super().__init__(
             "Record a sale",
             "Add products, choose a customer and take payment.",
-            width=1080,
+            width=940,
+            height=620,
+            min_width=680,
+            scrollable=True,
             parent=parent,
         )
         self.context = context
         self.currency = context.business.get_profile().currency  # type: ignore[union-attr]
+        self._decimals = decimals_for(self.currency)
         self.created_sale: SaleDetail | None = None
-        self.resize(1080, 760)
 
         self.banner = InlineBanner()
         self.body.addWidget(self.banner)
@@ -52,16 +58,17 @@ class SaleDialog(BaseDialog):
         summary = QFrame()
         summary.setObjectName("SoftCard")
         summary_layout = QVBoxLayout(summary)
-        summary_layout.setContentsMargins(16, 14, 16, 14)
+        summary_layout.setContentsMargins(14, 12, 14, 12)
         summary_layout.setSpacing(10)
 
         top = QGridLayout()
-        top.setHorizontalSpacing(14)
+        top.setHorizontalSpacing(12)
         top.setVerticalSpacing(8)
 
         self.customer_input = SelectInput()
         self.customer_input.addItem("Walk-in customer", None)
         self._load_customers()
+        self.customer_input.currentIndexChanged.connect(self._customer_changed)
         customer_row = QHBoxLayout()
         customer_row.setSpacing(6)
         customer_row.addWidget(self.customer_input, 1)
@@ -71,7 +78,11 @@ class SaleDialog(BaseDialog):
         customer_widget = QWidget()
         customer_widget.setLayout(customer_row)
         customer_widget.layout().setContentsMargins(0, 0, 0, 0)
-        self.customer_field = FormField("Customer", customer_widget, hint="Required when the sale is not paid in full.")
+        self.customer_field = FormField(
+            "Customer",
+            customer_widget,
+            hint="Required when part or all of the sale is unpaid.",
+        )
         top.addWidget(self.customer_field, 0, 0)
 
         self.discount_input = MoneyInput("0")
@@ -83,10 +94,13 @@ class SaleDialog(BaseDialog):
         self.method_input.addItems(PAYMENT_METHODS)
         self.method_field = FormField("Payment method", self.method_input)
         top.addWidget(self.method_field, 0, 2)
+        top.setColumnStretch(0, 2)
+        top.setColumnStretch(1, 1)
+        top.setColumnStretch(2, 1)
         summary_layout.addLayout(top)
 
         totals_row = QHBoxLayout()
-        totals_row.setSpacing(18)
+        totals_row.setSpacing(16)
         self.subtotal_label = QLabel("Subtotal  0")
         self.subtotal_label.setProperty("role", "muted")
         totals_row.addWidget(self.subtotal_label)
@@ -94,35 +108,48 @@ class SaleDialog(BaseDialog):
         self.discount_label.setProperty("role", "muted")
         totals_row.addWidget(self.discount_label)
         totals_row.addStretch(1)
-        self.total_label = QLabel(format_money(ZERO, self.currency))
-        self.total_label.setStyleSheet("font-size: 22px; font-weight: 700;")
         total_caption = QLabel("TOTAL")
         total_caption.setProperty("role", "kpiLabel")
         totals_row.addWidget(total_caption)
+        self.total_label = QLabel(format_money(ZERO, self.currency))
+        self.total_label.setStyleSheet("font-size: 20px; font-weight: 700;")
         totals_row.addWidget(self.total_label)
         summary_layout.addLayout(totals_row)
 
         pay_row = QHBoxLayout()
-        pay_row.setSpacing(12)
-        self.paid_full = QCheckBox("Paid in full")
-        self.paid_full.setChecked(True)
-        self.paid_full.toggled.connect(self._paid_full_toggled)
-        pay_row.addWidget(self.paid_full)
+        pay_row.setSpacing(10)
+        self.payment_mode = SegmentedControl(
+            [
+                ("full", "Paid in full"),
+                ("partial", "Partial payment"),
+                ("credit", "On credit (0)"),
+            ]
+        )
+        self.payment_mode.changed.connect(self._payment_mode_changed)
+        pay_row.addWidget(self.payment_mode)
+
+        amount_caption = QLabel("Amount paid")
+        amount_caption.setProperty("role", "fieldLabel")
+        pay_row.addWidget(amount_caption)
+
         self.amount_input = MoneyInput("0")
-        self.amount_input.setFixedWidth(160)
+        self.amount_input.setFixedWidth(138)
         self.amount_input.setEnabled(False)
+        self.amount_input.textChanged.connect(self._update_balance)
         pay_row.addWidget(self.amount_input)
+
         self.balance_label = QLabel("Balance  0")
         self.balance_label.setProperty("role", "muted")
         pay_row.addWidget(self.balance_label)
         pay_row.addStretch(1)
+
         self.note_input = QLineEdit()
         self.note_input.setPlaceholderText("Optional note for this sale")
-        self.note_input.setMinimumWidth(230)
+        self.note_input.setMinimumWidth(170)
+        self.note_input.setMinimumHeight(36)
         pay_row.addWidget(self.note_input)
         summary_layout.addLayout(pay_row)
         self.body.addWidget(summary)
-        self.amount_input.textChanged.connect(self._update_balance)
 
         cancel = make_button("Cancel")
         cancel.clicked.connect(self.reject)
@@ -131,6 +158,9 @@ class SaleDialog(BaseDialog):
         self.add_footer(cancel)
         self.add_footer(self.save_button)
         self._recalculate()
+
+    def _format_input(self, value: Decimal) -> str:
+        return f"{value:.{self._decimals}f}"
 
     def _load_customers(self) -> None:
         current = self.customer_input.currentData()
@@ -151,6 +181,12 @@ class SaleDialog(BaseDialog):
                 index = self.customer_input.findData(dialog.saved_id)
                 if index >= 0:
                     self.customer_input.setCurrentIndex(index)
+                    self.customer_field.clear_error()
+
+    def _customer_changed(self) -> None:
+        if self.customer_input.currentData() is not None:
+            self.customer_field.clear_error()
+        self._update_balance()
 
     def _discount(self) -> Decimal:
         try:
@@ -170,52 +206,95 @@ class SaleDialog(BaseDialog):
         )
         self.discount_label.setText(f"Discount  {format_money(discount, self.currency)}")
         self.total_label.setText(format_money(total, self.currency))
-        if self.paid_full.isChecked():
-            self.amount_input.setText(f"{total:.0f}")
+        mode = self.payment_mode.current
+        if mode == "full":
+            self.amount_input.setText(self._format_input(total))
+        elif mode == "credit":
+            self.amount_input.setText(self._format_input(ZERO))
         self._update_balance()
 
-    def _paid_full_toggled(self, checked: bool) -> None:
-        self.amount_input.setEnabled(not checked)
-        if checked:
-            self.amount_input.setText(f"{self._total():.0f}")
+    def _payment_mode_changed(self, mode: str) -> None:
+        if mode == "full":
+            self.amount_input.setEnabled(False)
+            self.amount_input.setText(self._format_input(self._total()))
+        elif mode == "credit":
+            self.amount_input.setEnabled(False)
+            self.amount_input.setText(self._format_input(ZERO))
+        else:
+            self.amount_input.setEnabled(True)
+            # Clear full total so typing a small partial payment is immediate
+            current = self._parse_paid_safe()
+            if current >= self._total():
+                self.amount_input.clear()
+            self.amount_input.setFocus()
+            self.amount_input.selectAll()
         self._update_balance()
+
+    def _parse_paid_safe(self) -> Decimal:
+        try:
+            return parse_money(self.amount_input.text(), allow_blank=True)
+        except ValueError:
+            return ZERO
 
     def _update_balance(self) -> None:
-        try:
-            paid = parse_money(self.amount_input.text(), allow_blank=True)
-        except ValueError:
-            paid = ZERO
-        balance = self._total() - paid
-        self.balance_label.setText(f"Balance  {format_money(max(balance, ZERO), self.currency)}")
-        if balance > ZERO and self.customer_input.currentData() is None:
-            self.customer_field.set_hint("Choose a customer for this unpaid balance.")
+        paid = max(self._parse_paid_safe(), ZERO)
+        balance = max(self._total() - paid, ZERO)
+        if balance > ZERO:
+            self.balance_label.setText(f"Balance  {format_money(balance, self.currency)}")
+            self.balance_label.setProperty("role", "dangerText")
         else:
-            self.customer_field.set_hint("Required when the sale is not paid in full.")
+            self.balance_label.setText("Paid in full")
+            self.balance_label.setProperty("role", "successText")
+        self.balance_label.style().unpolish(self.balance_label)
+        self.balance_label.style().polish(self.balance_label)
+
+        if balance > ZERO and self.customer_input.currentData() is None:
+            self.customer_field.set_hint("Select a customer to track this unpaid balance.")
+        else:
+            self.customer_field.set_hint("Required when part or all of the sale is unpaid.")
 
     def _save(self) -> None:
         self.banner.clear()
+        self.customer_field.clear_error()
+        self.discount_field.clear_error()
+
         if not self.editor.rows:
             self.banner.show_message("Add at least one product to the sale.")
             return
-        discount = self._discount()
+        try:
+            discount = parse_money(self.discount_input.text(), allow_blank=True)
+        except ValueError as exc:
+            self.discount_field.set_error(str(exc))
+            return
+        if discount < ZERO:
+            self.discount_field.set_error("Discount cannot be negative.")
+            return
         if discount > self.editor.subtotal:
-            self.banner.show_message("The discount cannot be more than the subtotal.")
+            self.discount_field.set_error("The discount cannot be more than the subtotal.")
             return
         try:
             paid = parse_money(self.amount_input.text(), allow_blank=True)
         except ValueError as exc:
             self.banner.show_message(str(exc))
+            self.amount_input.setFocus()
+            return
+        if paid < ZERO:
+            self.banner.show_message("Amount paid cannot be negative.")
+            self.amount_input.setFocus()
             return
         total = self._total()
         if paid > total:
             self.banner.show_message("Amount paid cannot be more than the sale total.")
+            self.amount_input.setFocus()
             return
-        if paid <= ZERO and self.editor.subtotal > ZERO:
-            paid = ZERO
         if total - paid > ZERO and self.customer_input.currentData() is None:
+            self.customer_field.set_error(
+                "Choose a customer for an unpaid or partial-payment sale."
+            )
             self.banner.show_message(
                 "Choose a customer when part or all of the sale is not paid."
             )
+            self.customer_input.setFocus()
             return
         payload = {
             "customer_id": self.customer_input.currentData(),

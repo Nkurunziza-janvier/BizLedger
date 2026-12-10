@@ -11,6 +11,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
+from app.ui.dialogs.detail_dialogs import SaleDetailDialog
 from app.ui.dialogs.expense_dialog import ExpenseDialog
 from app.ui.dialogs.payment_dialog import PaymentDialog
 from app.ui.dialogs.purchase_dialog import PurchaseDialog
@@ -151,3 +152,144 @@ def test_logo_is_crisp_at_desktop_sizes(qapp):
 def test_language_manager_leaves_unknown_business_text_unchanged(qapp):
     manager = LanguageManager("rw")
     assert manager.text("A customer-created business name") == "A customer-created business name"
+
+
+def test_sale_dialog_partial_payment_and_customer_requirement(
+    context, qapp, make_product, make_customer
+):
+    product_id = make_product(quantity=10, selling_price=Decimal("5000"))
+    customer_id = make_customer(name="Alice")
+
+    # Walk-in customer cannot leave an unpaid balance
+    dialog = SaleDialog(context)
+    _add_first_result(dialog)
+    dialog.payment_mode.set_current("partial", emit=True)
+    dialog.amount_input.setText("1500")
+    dialog._save()
+    assert dialog.created_sale is None
+    assert not dialog.customer_field.error.isHidden()
+    assert "customer" in dialog.customer_field.error.text().lower()
+
+    # Selecting the customer allows recording the partial payment
+    idx = dialog.customer_input.findData(customer_id)
+    assert idx >= 0
+    dialog.customer_input.setCurrentIndex(idx)
+    dialog._save()
+
+    assert dialog.created_sale is not None
+    assert dialog.created_sale.total == Decimal("5000")
+    assert dialog.created_sale.amount_paid == Decimal("1500")
+    assert dialog.created_sale.balance == Decimal("3500")
+    assert context.products.get_product(product_id).quantity == 9
+    dialog.deleteLater()
+
+
+def test_payment_dialog_targets_specific_sale_balance(
+    context, qapp, make_product, make_customer
+):
+    customer_id = make_customer(name="Bob")
+    product_id = make_product(quantity=10, selling_price=Decimal("2000"))
+    sale_one = context.sales.create_sale(
+        {
+            "customer_id": customer_id,
+            "items": [{"product_id": product_id, "quantity": 2}],
+            "payment_method": "Cash",
+            "amount_paid": Decimal("1000"),
+        }
+    )
+    sale_two = context.sales.create_sale(
+        {
+            "customer_id": customer_id,
+            "items": [{"product_id": product_id, "quantity": 1}],
+            "payment_method": "Cash",
+            "amount_paid": Decimal("500"),
+        }
+    )
+    customer = context.customers.get_customer(customer_id)
+    assert customer.outstanding == Decimal("4500")
+
+    dialog = PaymentDialog(context, customer=customer, sale_id=sale_two.id)
+    assert dialog._target_balance == Decimal("1500")
+    assert dialog.amount_input.text() == "1500"
+    # Pay a partial amount on sale_two
+    dialog.amount_input.setText("700")
+    dialog._save()
+
+    updated_two = context.sales.get_sale_detail(sale_two.id)
+    assert updated_two.amount_paid == Decimal("1200")
+    assert updated_two.balance == Decimal("800")
+    assert len(updated_two.payments) == 1
+    assert context.sales.get_sale_detail(sale_one.id).balance == Decimal("3000")
+    dialog.deleteLater()
+
+
+def test_sale_detail_dialog_exposes_payment_for_credit_sales(
+    context, qapp, make_product, make_customer
+):
+    customer_id = make_customer(name="Claire")
+    product_id = make_product(quantity=5, selling_price=Decimal("3000"))
+    sale = context.sales.create_sale(
+        {
+            "customer_id": customer_id,
+            "items": [{"product_id": product_id, "quantity": 1}],
+            "payment_method": "Cash",
+            "amount_paid": Decimal("1000"),
+        }
+    )
+    detail = SaleDetailDialog(context, sale)
+    assert not detail.pay_button.isHidden()
+    detail.deleteLater()
+
+    paid_sale = context.sales.create_sale(
+        {
+            "customer_id": customer_id,
+            "items": [{"product_id": product_id, "quantity": 1}],
+            "payment_method": "Cash",
+            "amount_paid": Decimal("3000"),
+        }
+    )
+    paid_detail = SaleDetailDialog(context, paid_sale)
+    assert paid_detail.pay_button.isHidden()
+    paid_detail.deleteLater()
+
+
+def test_sale_dialog_preserves_decimals_for_usd_and_fits_screen(
+    context, qapp, make_product
+):
+    context.business.update_business(
+        {
+            "name": "USD Shop",
+            "business_type": "Retail shop",
+            "currency": "USD",
+        }
+    )
+    make_product(quantity=10, selling_price=Decimal("12.50"))
+    dialog = SaleDialog(context)
+    _add_first_result(dialog)
+    assert dialog.amount_input.text() == "12.50"
+    dialog.fit_to_screen()
+    avail = dialog._available_geometry()
+    assert dialog.width() <= avail.width()
+    assert dialog.height() <= avail.height()
+    dialog._save()
+    assert dialog.created_sale is not None
+    assert dialog.created_sale.total == Decimal("12.50")
+    assert dialog.created_sale.balance == Decimal("0.00")
+    dialog.deleteLater()
+
+
+def test_dashboard_kpi_cards_navigate_to_pages(window):
+    window.navigate("dashboard")
+    dashboard = window.pages["dashboard"]
+
+    dashboard.owing_card.clicked.emit()
+    assert window._active_key == "customer_debt"
+
+    dashboard.owed_card.clicked.emit()
+    assert window._active_key == "supplier_debt"
+
+    dashboard.sales_card.clicked.emit()
+    assert window._active_key == "sales"
+
+    dashboard.stock_card.clicked.emit()
+    assert window._active_key == "products"

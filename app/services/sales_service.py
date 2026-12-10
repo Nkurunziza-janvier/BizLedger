@@ -19,6 +19,7 @@ from app.schemas import SaleInput
 from app.services.base import audit, now_or, paginate, validate_input
 from app.services.dto import (
     PageResult,
+    PaymentRow,
     SaleDetail,
     SaleItemRow,
     SaleRow,
@@ -115,6 +116,22 @@ class SalesService:
                 )
                 for item in sorted(sale.items, key=lambda item: item.id)
             ]
+            payments = session.scalars(
+                select(CustomerPayment)
+                .where(CustomerPayment.sale_id == sale.id)
+                .order_by(CustomerPayment.payment_date.desc(), CustomerPayment.id.desc())
+            ).all()
+            payment_rows = [
+                PaymentRow(
+                    id=payment.id,
+                    amount=money(payment.amount),
+                    payment_method=payment.payment_method,
+                    payment_date=payment.payment_date,
+                    notes=payment.notes,
+                    reference=sale.receipt_number,
+                )
+                for payment in payments
+            ]
             return SaleDetail(
                 id=row.id,
                 receipt_number=row.receipt_number,
@@ -133,6 +150,7 @@ class SalesService:
                 items=item_rows,
                 customer_phone=customer.phone if customer else "",
                 customer_address=customer.address if customer else "",
+                payments=payment_rows,
             )
 
     def stats(self) -> SalesStats:

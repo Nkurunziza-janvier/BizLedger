@@ -15,6 +15,7 @@ from app.ui.components.inputs import SearchInput, SegmentedControl
 from app.ui.components.pagination import PaginationBar
 from app.ui.components.tables import DataTable, status_tone
 from app.ui.dialogs.detail_dialogs import SaleDetailDialog
+from app.ui.dialogs.payment_dialog import PaymentDialog
 from app.ui.dialogs.receipt_dialog import ReceiptDialog
 from app.ui.pages.base import PageBase
 from app.ui.theme import Palette
@@ -69,7 +70,7 @@ class SalesPage(PageBase):
             ["Date", "Receipt", "Customer", "Items", "Total", "Paid", "Balance", "Status", ""],
             palette=palette,
         )
-        self.table.configure_columns([110, 120, None, 60, 120, 110, 110, 90, 70])
+        self.table.configure_columns([110, 120, None, 60, 120, 110, 110, 90, 108])
         self.stack.addWidget(self.table)
         self.empty = EmptyState(
             "No sales yet",
@@ -193,14 +194,32 @@ class SalesPage(PageBase):
             self.table.set_badge_cell(
                 index, 7, sale.status.title(), status_tone(sale.status)
             )
-            self.table.set_actions_cell(
-                index,
-                8,
-                [
-                    ("eye", "View sale", lambda sale_id=sale.id: self._view(sale_id), self.palette.muted),
-                    ("printer", "Receipt", lambda sale_id=sale.id: self._receipt(sale_id), self.palette.primary),
-                ],
-            )
+            actions = [
+                ("eye", "View sale", lambda sale_id=sale.id: self._view(sale_id), self.palette.muted),
+                ("printer", "Receipt", lambda sale_id=sale.id: self._receipt(sale_id), self.palette.primary),
+            ]
+            if sale.status == "completed" and sale.balance > 0 and sale.customer_id is not None:
+                actions.append(
+                    (
+                        "wallet",
+                        "Record payment",
+                        lambda sale_id=sale.id, cid=sale.customer_id: self._pay(sale_id, cid),
+                        self.palette.warning,
+                    )
+                )
+            self.table.set_actions_cell(index, 8, actions)
+
+    def _pay(self, sale_id: int, customer_id: int) -> None:
+        try:
+            customer = self.context.customers.get_customer(customer_id)
+        except Exception as exc:  # noqa: BLE001
+            self.handle_error(exc, title="Could not open payment")
+            return
+        if PaymentDialog(self.context, customer=customer, sale_id=sale_id, parent=self).exec():
+            self.refresh()
+            if self.window and hasattr(self.window, "refresh_chrome"):
+                self.window.refresh_chrome()
+            self.notify("Payment recorded")
 
     def _view(self, sale_id: int) -> None:
         try:
@@ -212,6 +231,8 @@ class SalesPage(PageBase):
         dialog.exec()
         if dialog.changed:
             self.refresh()
+            if self.window and hasattr(self.window, "refresh_chrome"):
+                self.window.refresh_chrome()
 
     def _receipt(self, sale_id: int) -> None:
         try:

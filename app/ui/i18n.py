@@ -143,6 +143,15 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "Export Excel": "Ohereza Excel",
         "Open logs folder": "Fungura ububiko bw'amakuru y'ikorwa",
         "Open exports folder": "Fungura ububiko bw'ibyoherejwe",
+        "Paid in full": "Byishyuwe byose",
+        "Partial payment": "Kwishyura igice",
+        "On credit (0)": "Ku ideni (0)",
+        "Amount paid": "Ayishyuwe",
+        "Record payment": "Andika ubwishyu",
+        "Complete sale": "Emeza igurisha",
+        "Net margin": "Inyungu ku ijana",
+        "Open reports": "Fungura raporo",
+        "Click a sale to view details or record payment": "Kanda ku igurisha urebe ibirambuye cyangwa wandike ubwishyu",
     }
 }
 

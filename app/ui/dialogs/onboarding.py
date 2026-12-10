@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -32,7 +33,12 @@ class OnboardingWizard(QWizard):
         self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage, True)
         self.setOption(QWizard.WizardOption.HaveHelpButton, False)
         self.setOption(QWizard.WizardOption.NoCancelButton, False)
-        self.resize(640, 580)
+        screen = QGuiApplication.primaryScreen()
+        if screen is not None:
+            avail = screen.availableGeometry()
+            self.resize(min(640, max(480, avail.width() - 48)), min(560, max(440, avail.height() - 48)))
+        else:
+            self.resize(640, 560)
         self.setButtonText(QWizard.WizardButton.NextButton, "Continue")
         self.setButtonText(QWizard.WizardButton.FinishButton, "Open Dashboard")
         self.setButtonText(QWizard.WizardButton.CancelButton, "Exit")

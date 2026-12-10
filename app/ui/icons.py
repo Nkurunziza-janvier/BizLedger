@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QLineF, QPointF, QRectF, Qt
 from PySide6.QtGui import (
     QColor,
     QIcon,
@@ -295,58 +295,144 @@ def pixmap(name: str, color: str = "#16231E", size: int = 20) -> QPixmap:
 
 def logo_pixmap(size: int = 38) -> QPixmap:
     scale = 2
-    pixmap_ = QPixmap(size * scale, size * scale)
+    canvas_size = size * scale
+    pixmap_ = QPixmap(canvas_size, canvas_size)
     pixmap_.fill(Qt.GlobalColor.transparent)
     pixmap_.setDevicePixelRatio(scale)
+
     painter = QPainter(pixmap_)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    rect = QRectF(0.5, 0.5, size - 1, size - 1)
+
+    # Rich deep-emerald to teal squircle badge
+    pad = max(0.5, size * 0.025)
+    rect = QRectF(pad, pad, size - 2 * pad, size - 2 * pad)
+    radius = size * 0.24
     outer = QPainterPath()
-    outer.addRoundedRect(rect, size * 0.24, size * 0.24)
-    gradient = QLinearGradient(0, 0, size, size)
-    gradient.setColorAt(0, QColor("#102A43"))
-    gradient.setColorAt(0.55, QColor("#0B5D4A"))
-    gradient.setColorAt(1, QColor("#087F68"))
-    painter.fillPath(outer, gradient)
+    outer.addRoundedRect(rect, radius, radius)
 
-    # Refined inset page: a ledger sheet with a folded corner and a growth line.
+    bg_grad = QLinearGradient(0, 0, size, size)
+    bg_grad.setColorAt(0.0, QColor("#072C22"))
+    bg_grad.setColorAt(0.55, QColor("#0B5E46"))
+    bg_grad.setColorAt(1.0, QColor("#128C66"))
+    painter.fillPath(outer, bg_grad)
+
+    # Subtle top-left inner sheen for depth
+    sheen = QLinearGradient(0, 0, 0, size)
+    sheen.setColorAt(0.0, QColor(255, 255, 255, 52))
+    sheen.setColorAt(0.45, QColor(255, 255, 255, 10))
+    sheen.setColorAt(1.0, QColor(0, 0, 0, 28))
+    painter.setPen(QPen(sheen, max(0.8, size * 0.03)))
+    painter.drawPath(outer)
+
+    # Soft shadow behind the ledger card
+    card_left = size * 0.21
+    card_top = size * 0.19
+    card_w = size * 0.58
+    card_h = size * 0.62
+    card_r = size * 0.09
+    shadow_path = QPainterPath()
+    shadow_path.addRoundedRect(
+        QRectF(card_left, card_top + size * 0.03, card_w, card_h),
+        card_r,
+        card_r,
+    )
+    painter.fillPath(shadow_path, QColor(4, 24, 18, 85))
+
+    # Crisp white ledger book card with folded top-right corner
+    fold = size * 0.13
     page = QPainterPath()
-    left, top = size * 0.24, size * 0.20
-    right, bottom = size * 0.76, size * 0.80
-    fold = size * 0.16
-    page.moveTo(left, top)
-    page.lineTo(right - fold, top)
-    page.lineTo(right, top + fold)
-    page.lineTo(right, bottom)
-    page.lineTo(left, bottom)
+    page.moveTo(card_left + card_r, card_top)
+    page.lineTo(card_left + card_w - fold, card_top)
+    page.lineTo(card_left + card_w, card_top + fold)
+    page.lineTo(card_left + card_w, card_top + card_h - card_r)
+    page.quadTo(
+        card_left + card_w,
+        card_top + card_h,
+        card_left + card_w - card_r,
+        card_top + card_h,
+    )
+    page.lineTo(card_left + card_r, card_top + card_h)
+    page.quadTo(
+        card_left,
+        card_top + card_h,
+        card_left,
+        card_top + card_h - card_r,
+    )
+    page.lineTo(card_left, card_top + card_r)
+    page.quadTo(card_left, card_top, card_left + card_r, card_top)
     page.closeSubpath()
-    painter.fillPath(page, QColor("#F6FFFB"))
-    fold_path = QPainterPath()
-    fold_path.moveTo(right - fold, top)
-    fold_path.lineTo(right - fold, top + fold)
-    fold_path.lineTo(right, top + fold)
-    fold_path.closeSubpath()
-    painter.fillPath(fold_path, QColor("#B8E8D5"))
 
-    pen = QPen(QColor("#2A8A70"))
-    pen.setWidthF(max(1.1, size * 0.045))
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    painter.setPen(pen)
-    painter.drawLine(size * 0.34, size * 0.43, size * 0.62, size * 0.43)
-    painter.drawLine(size * 0.34, size * 0.55, size * 0.55, size * 0.55)
-    trend = QPainterPath()
-    trend.moveTo(size * 0.34, size * 0.70)
-    trend.lineTo(size * 0.47, size * 0.60)
-    trend.lineTo(size * 0.57, size * 0.65)
-    trend.lineTo(size * 0.70, size * 0.49)
-    painter.drawPath(trend)
-    accent_pen = QPen(QColor("#E5B95C"), max(1.2, size * 0.05))
-    accent_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    accent_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    painter.setPen(accent_pen)
-    painter.drawLine(size * 0.62, size * 0.49, size * 0.70, size * 0.49)
-    painter.drawLine(size * 0.70, size * 0.49, size * 0.70, size * 0.57)
+    card_grad = QLinearGradient(card_left, card_top, card_left + card_w, card_top + card_h)
+    card_grad.setColorAt(0.0, QColor("#FFFFFF"))
+    card_grad.setColorAt(1.0, QColor("#EAF8F2"))
+    painter.fillPath(page, card_grad)
+
+    # Left ledger binding spine (rounded on left edge, crisp straight edge on right)
+    spine_w = size * 0.12
+    spine = QPainterPath()
+    spine.moveTo(card_left + card_r, card_top)
+    spine.lineTo(card_left + spine_w, card_top)
+    spine.lineTo(card_left + spine_w, card_top + card_h)
+    spine.lineTo(card_left + card_r, card_top + card_h)
+    spine.quadTo(card_left, card_top + card_h, card_left, card_top + card_h - card_r)
+    spine.lineTo(card_left, card_top + card_r)
+    spine.quadTo(card_left, card_top, card_left + card_r, card_top)
+    spine.closeSubpath()
+    painter.fillPath(spine, QColor("#0F7657"))
+
+    # Folded corner accent
+    fold_path = QPainterPath()
+    fold_path.moveTo(card_left + card_w - fold, card_top)
+    fold_path.lineTo(card_left + card_w - fold, card_top + fold)
+    fold_path.lineTo(card_left + card_w, card_top + fold)
+    fold_path.closeSubpath()
+    painter.fillPath(fold_path, QColor("#9CE0C5"))
+
+    # Ledger ruling lines (upper area)
+    rule_pen = QPen(QColor("#7BC4A8"))
+    rule_pen.setWidthF(max(0.9, size * 0.034))
+    rule_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    painter.setPen(rule_pen)
+    line_x1 = card_left + spine_w + size * 0.065
+    painter.drawLine(QLineF(line_x1, size * 0.285, card_left + card_w - size * 0.16, size * 0.285))
+    painter.drawLine(QLineF(line_x1, size * 0.365, card_left + card_w - size * 0.11, size * 0.365))
+
+    # Ascending bar trio (mint -> emerald -> gold) in lower half of ledger
+    bar_bottom = card_top + card_h - size * 0.075
+    bar_w = size * 0.075
+    bar_gap = size * 0.042
+    bars = [
+        (0, size * 0.09, QColor("#6BC7A6")),
+        (1, size * 0.145, QColor("#0E7A57")),
+        (2, size * 0.205, QColor("#F59E0B")),
+    ]
+    painter.setPen(Qt.PenStyle.NoPen)
+    for idx, bar_h, color in bars:
+        bx = line_x1 + idx * (bar_w + bar_gap)
+        by = bar_bottom - bar_h
+        bar_path = QPainterPath()
+        bar_path.addRoundedRect(QRectF(bx, by, bar_w, bar_h), bar_w * 0.32, bar_w * 0.32)
+        painter.fillPath(bar_path, color)
+
+    # Crisp growth trend arrow floating cleanly above the bars
+    if size >= 20:
+        spark_pen = QPen(QColor("#D97706"))
+        spark_pen.setWidthF(max(1.0, size * 0.035))
+        spark_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        spark_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(spark_pen)
+        p1 = QPointF(line_x1 + bar_w * 0.4, bar_bottom - size * 0.145)
+        p2 = QPointF(line_x1 + bar_w * 1.5 + bar_gap, bar_bottom - size * 0.22)
+        p3 = QPointF(line_x1 + bar_w * 2.5 + bar_gap * 2, bar_bottom - size * 0.305)
+        trend = QPainterPath()
+        trend.moveTo(p1)
+        trend.lineTo(p2)
+        trend.lineTo(p3)
+        painter.drawPath(trend)
+        head = size * 0.048
+        painter.drawLine(QLineF(p3.x() - head, p3.y(), p3.x(), p3.y()))
+        painter.drawLine(QLineF(p3.x(), p3.y(), p3.x(), p3.y() + head))
+
     painter.end()
     return pixmap_
 

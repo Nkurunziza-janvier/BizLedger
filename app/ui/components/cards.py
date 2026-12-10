@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -37,6 +37,8 @@ class Card(QFrame):
 
 
 class StatCard(Card):
+    clicked = Signal()
+
     def __init__(
         self,
         label: str,
@@ -44,21 +46,26 @@ class StatCard(Card):
         tone: str,
         palette: Palette,
         *,
+        clickable: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent, padding=18, spacing=10)
-        self.setMinimumHeight(130)
+        self.setMinimumHeight(132)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._icon_name = icon_name
         self._tone = tone
         self._palette = palette
+        self._clickable = clickable
+        if clickable:
+            self.setProperty("clickable", "true")
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
 
         top = QHBoxLayout()
         top.setSpacing(9)
         self.icon_frame = QFrame()
         self.icon_frame.setObjectName("StatIcon")
         self.icon_frame.setProperty("tone", tone)
-        self.icon_frame.setFixedSize(34, 34)
+        self.icon_frame.setFixedSize(36, 36)
         icon_layout = QHBoxLayout(self.icon_frame)
         icon_layout.setContentsMargins(0, 0, 0, 0)
         icon_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -69,6 +76,9 @@ class StatCard(Card):
         self.label.setProperty("role", "kpiLabel")
         top.addWidget(self.label)
         top.addStretch(1)
+        self.arrow_label = QLabel()
+        self.arrow_label.setVisible(clickable)
+        top.addWidget(self.arrow_label)
         self._layout.addLayout(top)
 
         self.value_label = QLabel("—")
@@ -81,6 +91,10 @@ class StatCard(Card):
         self._layout.addWidget(self.meta_label)
         self._apply_icon()
 
+    def set_palette(self, palette: Palette) -> None:
+        self._palette = palette
+        self._apply_icon()
+
     def _apply_icon(self) -> None:
         color = {
             "positive": self._palette.success,
@@ -89,6 +103,17 @@ class StatCard(Card):
             "info": self._palette.info,
         }.get(self._tone, self._palette.primary)
         self.icon_label.setPixmap(icon(self._icon_name, color, 18).pixmap(18, 18))
+        if self._clickable:
+            self.arrow_label.setPixmap(
+                icon("arrow-up-right", self._palette.faint, 14).pixmap(14, 14)
+            )
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if self._clickable and event.button() == Qt.MouseButton.LeftButton:
+            if self.rect().contains(event.position().toPoint()):
+                self.clicked.emit()
+                return
+        super().mouseReleaseEvent(event)
 
     def set_value(self, value: str, meta: str = "") -> None:
         self.value_label.setText(value)

@@ -157,6 +157,7 @@ class SaleDetail(SaleRow):
     items: list[SaleItemRow] = field(default_factory=list)
     customer_phone: str = ""
     customer_address: str = ""
+    payments: list["PaymentRow"] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
