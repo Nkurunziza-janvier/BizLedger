@@ -39,7 +39,7 @@ handled with `Decimal`, never floating point.
 
 ## Requirements
 
-- Windows 10 or 11 (the primary target)
+- Windows 10 or 11, macOS 12+, or a modern Linux distribution
 - Python 3.12 or newer (only needed to run from source or build)
 - No internet connection is needed to use the app
 
@@ -140,6 +140,43 @@ Or run PyInstaller directly:
 The packaged app still stores data in `%LOCALAPPDATA%\BizLedger`, never inside
 `dist\BizLedger`. You can copy the `dist\BizLedger` folder to another computer
 and keep using the same data folder, or point it elsewhere with `--data-dir`.
+
+---
+
+## Download desktop builds from GitHub
+
+Every version tag runs the GitHub Actions release pipeline. It tests the
+application and publishes downloadable archives for Windows, macOS and Linux
+on the repository's [Releases page](https://github.com/Nkurunziza-janvier/BizLedger/releases).
+Python is not required on a computer that uses a packaged release.
+
+### Windows
+
+Download `BizLedger-windows-<version>.zip`, extract it, and open
+`BizLedger\BizLedger.exe`. Windows may show a SmartScreen warning because the
+free release is not code-signed yet; choose **More info** → **Run anyway** only
+when the archive came from the official repository.
+
+### macOS
+
+Download `BizLedger-macos-<version>.zip`, extract it, and open the BizLedger
+application. On the first launch, macOS may require Control-click → **Open**.
+
+### Linux
+
+Download `BizLedger-linux-<version>.tar.gz`, extract it, and run the BizLedger
+executable from the extracted folder. The application stores user data in
+`~/.local/share/BizLedger`.
+
+To publish a new version, create and push a version tag:
+
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+GitHub Actions then runs the tests and attaches all three platform archives to
+the new GitHub Release.
 
 ---
 
