@@ -55,7 +55,8 @@ class PageBase(QWidget):
 
     def handle_error(self, exc: Exception, *, title: str = "Something went wrong") -> None:
         logger.exception("UI operation failed")
-        show_error(self, exc, title=title)
+        manager = getattr(self.window, "language_manager", None)
+        show_error(self, exc, title=manager.text(title) if manager else title)
 
 
 def stat_row(*stats: tuple[str, str]) -> tuple[QHBoxLayout, dict[str, SmallStat]]:

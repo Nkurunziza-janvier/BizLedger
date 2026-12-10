@@ -27,10 +27,11 @@ Built with Python 3.12+, PySide6 (Qt), SQLite and SQLAlchemy.
   category breakdown. Voiding keeps history without skewing totals.
 - **Reports** — sales, expenses, profit, product performance, inventory,
   customer debt and supplier debt. Export any report to PDF or Excel.
-- **Settings** — business profile, theme, receipt options, backup/restore,
-  automatic daily backups and sample-data removal.
+- **Settings** — business profile, theme, English/Kinyarwanda language selection,
+  receipt options, backup/restore, automatic daily backups and sample-data removal.
 - **Polish** — light and dark themes, KPI cards, custom charts, empty states,
-  pagination, global search (`Ctrl+K`), keyboard shortcuts and friendly errors.
+  pagination, global search (`Ctrl+K`), keyboard shortcuts, friendly errors and
+  a crisp scalable BizLedger logo for the sidebar, app icon and receipts.
 
 All totals, charts and reports are computed from the real database. Money is
 handled with `Decimal`, never floating point.
@@ -119,6 +120,13 @@ Run a single file:
 ```
 
 Tests use isolated temporary databases, so they never touch your real data.
+
+### Change the language
+
+Open **Settings → Appearance → Language** and choose **English** or
+**Kinyarwanda**. The selection is stored in the local BizLedger database and is
+applied immediately to the navigation, shell, pages and common controls. It is
+also restored automatically the next time BizLedger starts.
 
 ---
 

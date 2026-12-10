@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 SETTING_DEFAULTS = {
     "theme": "light",
+    "language": "en",
     "auto_backup": "true",
     "last_backup_at": "",
     "last_auto_backup": "",

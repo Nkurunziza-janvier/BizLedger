@@ -301,40 +301,49 @@ def logo_pixmap(size: int = 38) -> QPixmap:
     painter = QPainter(pixmap_)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     rect = QRectF(0.5, 0.5, size - 1, size - 1)
+    outer = QPainterPath()
+    outer.addRoundedRect(rect, size * 0.24, size * 0.24)
     gradient = QLinearGradient(0, 0, size, size)
-    gradient.setColorAt(0, QColor("#1BB985"))
-    gradient.setColorAt(1, QColor("#0A5E43"))
-    path = QPainterPath()
-    path.addRoundedRect(rect, size * 0.27, size * 0.27)
-    painter.fillPath(path, gradient)
+    gradient.setColorAt(0, QColor("#102A43"))
+    gradient.setColorAt(0.55, QColor("#0B5D4A"))
+    gradient.setColorAt(1, QColor("#087F68"))
+    painter.fillPath(outer, gradient)
 
-    pen = QPen(QColor("#FFFFFF"))
-    pen.setWidthF(max(1.4, size * 0.055))
+    # Refined inset page: a ledger sheet with a folded corner and a growth line.
+    page = QPainterPath()
+    left, top = size * 0.24, size * 0.20
+    right, bottom = size * 0.76, size * 0.80
+    fold = size * 0.16
+    page.moveTo(left, top)
+    page.lineTo(right - fold, top)
+    page.lineTo(right, top + fold)
+    page.lineTo(right, bottom)
+    page.lineTo(left, bottom)
+    page.closeSubpath()
+    painter.fillPath(page, QColor("#F6FFFB"))
+    fold_path = QPainterPath()
+    fold_path.moveTo(right - fold, top)
+    fold_path.lineTo(right - fold, top + fold)
+    fold_path.lineTo(right, top + fold)
+    fold_path.closeSubpath()
+    painter.fillPath(fold_path, QColor("#B8E8D5"))
+
+    pen = QPen(QColor("#2A8A70"))
+    pen.setWidthF(max(1.1, size * 0.045))
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     painter.setPen(pen)
-    # Ledger page with three lines and an upward business trend.
-    left = size * 0.29
-    right = size * 0.70
-    painter.drawLine(QRectF(left, size * 0.34, right - left, 0).topLeft(), QRectF(right, size * 0.34, 0, 0).topLeft())
-    painter.drawLine(QRectF(left, size * 0.48, right - left, 0).topLeft(), QRectF(right, size * 0.48, 0, 0).topLeft())
-    painter.drawLine(QRectF(left, size * 0.62, (right - left) * 0.65, 0).topLeft(), QRectF(left + (right - left) * 0.65, size * 0.62, 0, 0).topLeft())
-    arrow_pen = QPen(QColor("#B8FFE4"))
-    arrow_pen.setWidthF(max(1.5, size * 0.06))
-    arrow_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    arrow_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    painter.setPen(arrow_pen)
-    painter.drawLine(
-        QRectF(size * 0.53, size * 0.76, 0, 0).topLeft(),
-        QRectF(size * 0.73, size * 0.56, 0, 0).topLeft(),
-    )
-    painter.drawLine(
-        QRectF(size * 0.63, size * 0.56, 0, 0).topLeft(),
-        QRectF(size * 0.73, size * 0.56, 0, 0).topLeft(),
-    )
-    painter.drawLine(
-        QRectF(size * 0.73, size * 0.56, 0, 0).topLeft(),
-        QRectF(size * 0.73, size * 0.67, 0, 0).topLeft(),
-    )
+    painter.drawLine(size * 0.34, size * 0.43, size * 0.62, size * 0.43)
+    painter.drawLine(size * 0.34, size * 0.55, size * 0.55, size * 0.55)
+    trend = QPainterPath()
+    trend.moveTo(size * 0.34, size * 0.70)
+    trend.lineTo(size * 0.47, size * 0.60)
+    trend.lineTo(size * 0.57, size * 0.65)
+    trend.lineTo(size * 0.70, size * 0.49)
+    painter.drawPath(trend)
+    painter.setPen(QPen(QColor("#E5B95C"), max(1.2, size * 0.05), Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    painter.drawLine(size * 0.62, size * 0.49, size * 0.70, size * 0.49)
+    painter.drawLine(size * 0.70, size * 0.49, size * 0.70, size * 0.57)
     painter.end()
     return pixmap_
 

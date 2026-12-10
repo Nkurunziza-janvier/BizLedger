@@ -231,12 +231,32 @@ class SettingsPage(PageBase):
         row.addWidget(hint)
         row.addStretch(1)
         card.content.addLayout(row)
+
+        language_row = QHBoxLayout()
+        language_row.setSpacing(12)
+        self.language_input = SelectInput()
+        self.language_input.addItem("English", "en")
+        self.language_input.addItem("Kinyarwanda", "rw")
+        self.language_input.currentIndexChanged.connect(self._language_changed)
+        self.language_field = FormField("Language", self.language_input)
+        language_row.addWidget(self.language_field)
+        language_hint = QLabel("Choose the language used throughout BizLedger.")
+        language_hint.setProperty("role", "muted")
+        language_row.addWidget(language_hint, 1)
+        card.content.addLayout(language_row)
         self.content.addWidget(card)
 
     def _theme_changed(self, mode: str) -> None:
         self.context.business.set_setting("theme", mode)
         if self.window and hasattr(self.window, "apply_theme"):
             self.window.apply_theme(mode)
+
+    def _language_changed(self, _index: int) -> None:
+        manager = getattr(self.window, "language_manager", None)
+        if manager is not None:
+            language = self.language_input.currentData()
+            if language:
+                manager.set_language(str(language))
 
     # ------------------------------------------------------------------ data
     def _build_data_card(self) -> None:
@@ -405,6 +425,12 @@ class SettingsPage(PageBase):
         self._logo_path = None
         mode = "dark" if getattr(self.window, "theme_manager", None) and self.window.theme_manager.mode == "dark" else "light"
         self.theme_control.set_current(mode)
+        language = self.context.business.get_setting("language", "en")
+        language_index = self.language_input.findData(language)
+        if language_index >= 0:
+            self.language_input.blockSignals(True)
+            self.language_input.setCurrentIndex(language_index)
+            self.language_input.blockSignals(False)
         self.auto_backup.setChecked(
             self.context.business.get_setting("auto_backup", "true").lower() == "true"
         )

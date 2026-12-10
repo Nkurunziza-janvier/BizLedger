@@ -42,6 +42,7 @@ from app.ui.dialogs.purchase_dialog import PurchaseDialog
 from app.ui.dialogs.receipt_dialog import ReceiptDialog
 from app.ui.dialogs.sale_dialog import SaleDialog
 from app.ui.icons import app_icon, icon, logo_pixmap
+from app.ui.i18n import LanguageManager
 from app.ui.pages.base import PageBase
 from app.ui.pages.customer_debt import CustomerDebtPage
 from app.ui.pages.customers import CustomersPage
@@ -98,6 +99,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.context = context
         self.theme_manager = theme
+        self.language_manager = LanguageManager(
+            context.business.get_setting("language", "en"), self
+        )
         self.currency = (
             context.business.get_profile().currency
             if context.business.get_profile()
@@ -138,10 +142,30 @@ class MainWindow(QMainWindow):
         self.statusBar().setSizeGripEnabled(False)
 
         self.theme_manager.theme_changed.connect(self._on_theme_changed)
+        self.language_manager.language_changed.connect(self._on_language_changed)
         self._install_shortcuts()
         self.refresh_chrome()
+        self.language_manager.apply(self)
         self.navigate("dashboard")
         QTimer.singleShot(50, self.refresh_chrome)
+
+    def _on_language_changed(self, language: str) -> None:
+        """Refresh every existing screen immediately after a language change."""
+        try:
+            self.context.business.set_setting("language", language)
+        except Exception:  # noqa: BLE001 - UI remains usable if preferences fail
+            logger.warning("Could not remember the language", exc_info=True)
+        self.language_manager.apply(self)
+        for page in self.pages.values():
+            self.language_manager.apply(page)
+            try:
+                page.refresh()
+            except Exception:  # noqa: BLE001
+                logger.exception("Could not refresh page after language change")
+        self.refresh_chrome()
+        self.language_manager.apply(self)
+        for page in self.pages.values():
+            self.language_manager.apply(page)
 
     # ------------------------------------------------------------------ chrome
     def _build_sidebar(self) -> QFrame:
@@ -320,6 +344,7 @@ class MainWindow(QMainWindow):
         page.message.connect(self._show_status)
         self.pages[key] = page
         self.stack.addWidget(page)
+        self.language_manager.apply(page)
         return page
 
     def navigate(self, key: str) -> None:

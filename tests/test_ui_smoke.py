@@ -15,6 +15,8 @@ from app.ui.dialogs.expense_dialog import ExpenseDialog
 from app.ui.dialogs.payment_dialog import PaymentDialog
 from app.ui.dialogs.purchase_dialog import PurchaseDialog
 from app.ui.dialogs.sale_dialog import SaleDialog
+from app.ui.icons import app_icon, logo_pixmap
+from app.ui.i18n import LanguageManager
 from app.ui.main_window import PAGE_CLASSES, MainWindow
 from app.ui.theme import ThemeManager
 
@@ -124,3 +126,28 @@ def test_currency_change_propagates_to_open_pages(window):
 
     assert window.currency == "USD"
     assert dashboard.currency == "USD"
+
+
+def test_language_switch_updates_shell_and_persists(window):
+    assert window.language_manager.language == "en"
+    window.language_manager.set_language("rw")
+    assert window.language_manager.language == "rw"
+    assert window.context.business.get_setting("language") == "rw"
+    assert window.nav_buttons["dashboard"].text() == "Imbonerahamwe"
+    assert window.nav_buttons["settings"].text() == "Igenamiterere"
+
+    window.language_manager.set_language("en")
+    assert window.nav_buttons["dashboard"].text() == "Dashboard"
+
+
+def test_logo_is_crisp_at_desktop_sizes(qapp):
+    for size in (16, 34, 64, 256):
+        pixmap = logo_pixmap(size)
+        assert not pixmap.isNull()
+        assert pixmap.width() == size * 2
+    assert not app_icon().isNull()
+
+
+def test_language_manager_leaves_unknown_business_text_unchanged(qapp):
+    manager = LanguageManager("rw")
+    assert manager.text("A customer-created business name") == "A customer-created business name"
